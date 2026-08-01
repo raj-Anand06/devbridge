@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum WorkspaceStatus {
+  active
+  archived
+  deletion_requested
+  deleting
+  deleted
+}
+
+enum MembershipStatus {
+  active
+  suspended
+  removed
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+enum AuditVerificationStatus {
+  verified
+  partial_verified
+  mismatch
+}
+
+enum ProviderKind {
+  github
+  vercel
+  mongodb
+  jira
+}
+
+enum ProviderConnectionStatus {
+  disconnected
+  connected
+  degraded
+  auth_expired
+  reconnect_required
+  disabled_by_admin
+  read_only
+  scope_mismatch
+}
+
+enum ApprovalRisk {
+  low
+  medium
+  high
+  critical
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  expired
+  invalidated
+  consumed
+}
+
+enum ExecutionState {
+  pending
+  reserved
+  aborted_pre_boundary
+  provider_boundary_reached
+  succeeded
+  failed_known
+  failed_timeout
+  unknown
+  reconciliation_pending
+  reconciled_succeeded
+  reconciled_failed
+  reconciliation_unresolved
+}
+
+model User {
+  id        String   @id @default(cuid())
+  emailHash String?  @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  authIdentities AuthIdentity[]
+  memberships WorkspaceMember[]
+  createdWorkspaces Workspace[] @relation("WorkspaceCreator")
+  mcpTokens McpToken[]
+}
+
+model AuthIdentity {
+  id                 String   @id @default(cuid())
+  userId             String
+  provider           String
+  providerSubjectHash String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubjectHash])
+  @@index([userId])
+}
+
+model Workspace {
+  id                    String          @id @default(cuid())
+  name                  String
+  slug                  String          @unique
+  status                WorkspaceStatus @default(active)
+  createdByUserId       String
+  policyVersion         Int             @default(1)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  archivedAt            DateTime?
+  deletionRequestedAt   DateTime?
+  deletionEffectiveAt   DateTime?
+  deletedAt             DateTime?
+
+  createdBy             User                @relation("WorkspaceCreator", fields: [createdByUserId], references: [id])
+  members               WorkspaceMember[]
+  policies              WorkspacePolicy[]
+  providerConnections   ProviderConnection[]
+  mcpTokens             McpToken[]
+  approvals             ApprovalRequest[]
+  executions            ExecutionRecord[]
+  auditEvents           AuditEvent[]
+  auditExports          AuditExport[]
+  auditVerifications    AuditVerification[]
+  invitations           WorkspaceInvitation[]
+  releaseRecords        ReleaseRecord[]
+
+  @@index([status])
+}
+
+model WorkspaceMember {
+  id                   String           @id @default(cuid())
+  workspaceId          String
+  userId               String
+  role                 WorkspaceRole
+  status               MembershipStatus @default(active)
+  authorizationVersion Int              @default(1)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  removedAt            DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId, status, role])
+}
+
+model WorkspacePolicy {
+  id                      String   @id @default(cuid())
+  workspaceId             String
+  version                 Int
+  rolloutStage            String   @default("internal_alpha")
+  memberSelfTokenAllowed  Boolean  @default(false)
+  enabledProviderKinds    String[] @default([])
+  enabledToolCategories   String[] @default([])
+  stricterQuotaProfile    String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, version])
+  @@index([workspaceId, rolloutStage])
+}
+
+model ProviderConnection {
+  id                   String                   @id @default(cuid())
+  workspaceId          String
+  providerKind         ProviderKind
+  status               ProviderConnectionStatus @default(disconnected)
+  displayLabel         String
+  externalIdentityHash String?
+  encryptedCredentials Json?
+  credentialVersion    Int                      @default(1)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  disabledAt           DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  executions ExecutionRecord[]
+  approvals  ApprovalRequest[]
+
+  @@index([workspaceId, providerKind, status])
+  @@unique([workspaceId, providerKind, externalIdentityHash])
+}
+
+model McpToken {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  issuedToUserId   String
+  label            String
+  prefix           String
+  tokenDigest      String
+  pepperVersion    Int
+  scopes           String[]  @default([])
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime?
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issuedTo  User      @relation(fields: [issuedToUserId], references: [id], onDelete: Cascade)
+
+  @@unique([tokenDigest])
+  @@index([workspaceId, issuedToUserId])
+}
+
+model ApprovalRequest {
+  id                   String         @id @default(cuid())
+  workspaceId          String
+  providerConnectionId String?
+  requesterUserId      String
+  toolName             String
+  risk                 ApprovalRisk
+  status               ApprovalStatus @default(pending)
+  policyVersion        Int
+  safeSummary          String
+  targetHash           String
+  redactedInputHash    String
+  createdAt            DateTime       @default(now())
+  expiresAt            DateTime
+  decidedAt            DateTime?
+  consumedAt           DateTime?
+
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerConnection ProviderConnection? @relation(fields: [providerConnectionId], references: [id])
+  executions         ExecutionRecord[]
+
+  @@index([workspaceId, status, risk, createdAt])
+}
+
+model ExecutionRecord {
+  id                   String         @id @default(cuid())
+  workspaceId          String
+  approvalRequestId    String?
+  providerConnectionId String?
+  toolName             String
+  toolVersion          String
+  state                ExecutionState @default(pending)
+  idempotencyKeyHash   String
+  targetHash           String
+  redactedInputHash    String
+  providerRequestId    String?
+  safeResult           Json?
+  errorCode            String?
+  providerClaimedAt    DateTime?
+  providerBoundaryAt   DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  approvalRequest    ApprovalRequest?    @relation(fields: [approvalRequestId], references: [id])
+  providerConnection ProviderConnection? @relation(fields: [providerConnectionId], references: [id])
+
+  @@unique([workspaceId, idempotencyKeyHash, toolName])
+  @@index([workspaceId, state, createdAt])
+  @@index([workspaceId, providerClaimedAt])
+}
+
+model AuditEvent {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  sequenceNumber BigInt
+  eventType      String
+  actorType      String
+  actorUserId    String?
+  safePayload    Json
+  previousHash   String?
+  eventHash      String
+  createdAt      DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sequenceNumber])
+  @@index([workspaceId, eventType, createdAt])
+}
+
+model AuditExport {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  requestedByUserId  String
+  requestId          String
+  eventTypeFilter    String?
+  fromAt             DateTime?
+  toAt               DateTime?
+  tokenDigest        String   @unique
+  pepperVersion      Int
+  expiresAt          DateTime
+  downloadedAt       DateTime?
+  createdAt          DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, requestedByUserId, createdAt])
+  @@index([workspaceId, expiresAt])
+}
+
+model AuditVerification {
+  id               String                  @id @default(cuid())
+  workspaceId      String
+  requestedByUserId String
+  status           AuditVerificationStatus
+  firstSequence    BigInt?
+  lastSequence     BigInt?
+  eventsChecked    Int
+  endingHash       String?
+  mismatchSequence BigInt?
+  verifiedAt       DateTime                @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, verifiedAt])
+}
+
+model WorkspaceInvitation {
+  id               String           @id @default(cuid())
+  workspaceId      String
+  invitedByUserId  String
+  role             WorkspaceRole
+  status           InvitationStatus @default(pending)
+  tokenDigest      String           @unique
+  pepperVersion    Int
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+  revokedAt        DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status, expiresAt])
+  @@index([workspaceId, invitedByUserId, createdAt])
+}
+
+model ReleaseRecord {
+  id                    String   @id @default(cuid())
+  workspaceId           String?
+  version               String
+  commitSha             String
+  vercelDeploymentId    String?
+  vercelDeploymentUrl   String?
+  migrationVersion      String?
+  rollbackClassification String
+  safeSummary           Json
+  createdAt             DateTime @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([version])
+}
+
+model AuthSecurityEvent {
+  id          String   @id @default(cuid())
+  eventType   String
+  safePayload Json
+  createdAt   DateTime @default(now())
+
+  @@index([eventType, createdAt])
+}

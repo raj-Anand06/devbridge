@@ -1,0 +1,19 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "devbridge-local-token",
+      "description": "DevBridge local MCP token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "devbridge-local": {
+      "type": "http",
+      "url": "http://localhost:3000/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:devbridge-local-token}"
+      }
+    }
+  }
+}

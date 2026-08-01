@@ -1,0 +1,58 @@
+{
+  "name": "devbridge-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A provider-agnostic MCP server for secure developer workflows.",
+  "engines": {
+    "node": ">=22.12.0 <23"
+  },
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "env:bootstrap:local": "node scripts/bootstrap-local-secrets.mjs",
+    "db:generate": "prisma generate",
+    "db:generate:local": "node --env-file=.env.local ./node_modules/prisma/build/index.js generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:dev:local": "node --env-file=.env.local ./node_modules/prisma/build/index.js migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:local": "node --env-file=.env.local ./node_modules/prisma/build/index.js migrate deploy",
+    "db:studio": "prisma studio",
+    "db:studio:local": "node --env-file=.env.local ./node_modules/prisma/build/index.js studio",
+    "db:seed": "node prisma/seed.mjs",
+    "db:seed:local": "node --env-file=.env.local prisma/seed.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "@neondatabase/serverless": "^1.1.0",
+    "@prisma/adapter-neon": "^7.8.0",
+    "@prisma/client": "7.8.0",
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.38.0",
+    "lucide-react": "1.21.0",
+    "next": "16.2.9",
+    "next-auth": "4.24.14",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "server-only": "0.0.1",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.1",
+    "@types/node": "26.0.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "agent-browser": "^0.31.1",
+    "eslint": "^9.39.2",
+    "eslint-config-next": "16.2.9",
+    "fast-check": "4.9.0",
+    "prisma": "7.8.0",
+    "tailwindcss": "4.3.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.10"
+  }
+}
