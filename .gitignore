@@ -12,3 +12,4 @@ test-results/
 .next-dev*.log
 .vercel/
 !.env.example
+!README.md
