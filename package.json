@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "node --env-file-if-exists=.env.local ./node_modules/prisma/build/index.js generate && next build",
+    "build": "node --env-file-if-exists=.env.local ./node_modules/prisma/build/index.js generate && node --env-file-if-exists=.env.local ./node_modules/prisma/build/index.js migrate deploy && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
